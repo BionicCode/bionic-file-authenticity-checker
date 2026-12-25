@@ -1,5 +1,7 @@
 ﻿namespace BionicFileAuthenticityChecker.Main;
 
+using System.IO;
+using System.Security.Policy;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -10,68 +12,63 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Navigation;
 using System.Windows.Shapes;
+using Microsoft.Win32;
 
 /// <summary>
 /// Interaction logic for MainWindow.xaml
 /// </summary>
 public partial class MainWindow : Window
 {
-    public string StatusMessage
-    {
-        get => (string)GetValue(StatusMessageProperty); 
-        set => SetValue(StatusMessageProperty, value);
-    }
+    public static RoutedCommand OpenFilePickerDialogCommand = new RoutedCommand();
+    public static RoutedCommand StartAuthenticationCommand = new RoutedCommand();
 
-    public static readonly DependencyProperty StatusMessageProperty =
-        DependencyProperty.Register(
-            nameof(StatusMessage), 
-            typeof(string), 
-            typeof(MainWindow), 
-            new PropertyMetadata(string.Empty));
-
-    public StatusId StatusId
-    {
-        get => (StatusId)GetValue(StatusIdProperty);
-        set => SetValue(StatusIdProperty, value);
-    }
-
-    public static readonly DependencyProperty StatusIdProperty =
-        DependencyProperty.Register(
-            nameof(StatusId),
-            typeof(StatusId),
-            typeof(MainWindow),
-            new PropertyMetadata(StatusId.Undefined));
-
-    public string FilePath
-    {
-        get => (string)GetValue(FilePathProperty);
-        set => SetValue(FilePathProperty, value);
-    }
-
-    public static readonly DependencyProperty FilePathProperty =
-        DependencyProperty.Register(
-            nameof(FilePath),
-            typeof(string),
-            typeof(MainWindow),
-            new PropertyMetadata(string.Empty));
+    private readonly MainViewModel _mainViewModel;
 
     public MainWindow()
     {
         InitializeComponent();
 
-        DataContext = this;
-        FilePath = string.Empty;
-        StatusMessage = StatusMessages.AwaitInput;
-        StatusId = StatusId.AwaitInput;
+        var openFilePickerCommandBinding = new CommandBinding(
+            OpenFilePickerDialogCommand, OpenFilePickerDialogExecuted, CanOpenFilePickerDialog);
+        _ = CommandBindings.Add(openFilePickerCommandBinding);
+
+        var startAuthenticationCommandBinding = new CommandBinding(
+            StartAuthenticationCommand, StartAuthenticationExecuted, CanStartAuthentication);
+        _ = CommandBindings.Add(startAuthenticationCommandBinding);
+
+        _mainViewModel = new MainViewModel();
+        DataContext = _mainViewModel;
     }
 
-    private void OpenFilePickerDialogOnButtonClicked(object sender, RoutedEventArgs e)
-    {
+    private void CanStartAuthentication(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = _mainViewModel.CanAuthenticate;
 
+    private void StartAuthenticationExecuted(object sender, ExecutedRoutedEventArgs e)
+    {
+        throw new NotImplementedException();
     }
 
-    private void AuthenticateFileOnButtonClicked(object sender, RoutedEventArgs e)
-    {
+    private void CanOpenFilePickerDialog(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = true;
 
+    private void OpenFilePickerDialogExecuted(object sender, ExecutedRoutedEventArgs e)
+    {
+        string? lastSelectedFileDirectory = System.IO.Path.GetDirectoryName(_mainViewModel.FilePath);
+        var  filePickerDialog = new OpenFileDialog()
+        {
+            CheckFileExists = true,
+            CheckPathExists = true,
+            Multiselect = false,
+            Title = "Select a file to check",
+            Filter = "All Files (*.*)|*.*",
+            DereferenceLinks = true,
+            InitialDirectory = !string.IsNullOrWhiteSpace(_mainViewModel.FilePath) && Directory.Exists(lastSelectedFileDirectory) 
+            ? lastSelectedFileDirectory 
+            : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+        };
+
+        bool? dialogResult = filePickerDialog.ShowDialog();
+        if (dialogResult == true)
+        {
+            _mainViewModel.FilePath = filePickerDialog.FileName;
+        }
     }
 }
