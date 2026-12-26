@@ -9,6 +9,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -37,10 +38,25 @@ public class MainViewModel : INotifyPropertyChanged, INotifyDataErrorInfo
                     : new ValidationResult(false, ["File does not exist."]);
             }
 
-            _ = IsValidProperty(value, ValidateFilePath, nameof(FilePath));
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                ResetState();
+            }
+            else
+            {
+                _ = IsValidProperty(value, ValidateFilePath, nameof(FilePath));
+            }
 
             OnPropertyChanged();
         }
+    }
+
+    private void ResetState()
+    {
+        ComputedFileChecksumEntry = ChecksumEntry.Empty;
+        StatusId = StatusId.AwaitInput;
+        StatusMessage = StatusMessages.AwaitInput;
+        UpdateCanAuthenticate();
     }
 
     private ChecksumEntry _computedFileChecksumEntry;
@@ -56,10 +72,11 @@ public class MainViewModel : INotifyPropertyChanged, INotifyDataErrorInfo
 
             _computedFileChecksumEntry = value;
             OnPropertyChanged();
+            UpdateCanAuthenticate();
         }
     }
 
-    public ObservableCollection<string> HashAlgorithmNames { get; } = new ObservableCollection<string>(typeof(HashAlgorithmName).GetProperties(BindingFlags.Public | BindingFlags.Static).Select(p => p.GetValue(null)).Cast<HashAlgorithmName>().Select(h => StringComparer.OrdinalIgnoreCase.Equals(h.Name!, HashAlgorithmName.MD5.Name) || StringComparer.OrdinalIgnoreCase.Equals(h.Name!, HashAlgorithmName.SHA1.Name) || StringComparer.OrdinalIgnoreCase.Equals(h.Name!, HashAlgorithmName.SHA1.Name) ? $"{h.Name} (DEPRECATED)" : h.Name!));
+    public ReadOnlyObservableCollection<string> HashAlgorithmNames { get; } = new([.. Main.HashAlgorithmNames.DisplayNames]);
 
     private HashAlgorithmName _hashAlgorithm;
     public HashAlgorithmName HashAlgorithm
@@ -71,7 +88,7 @@ public class MainViewModel : INotifyPropertyChanged, INotifyDataErrorInfo
             {
                 return;
             }
-
+            
             _hashAlgorithm = value;
             OnPropertyChanged();
         }
@@ -98,8 +115,15 @@ public class MainViewModel : INotifyPropertyChanged, INotifyDataErrorInfo
 
             _ = IsValidProperty(value, ValidateReferenceHash, nameof(ReferenceFileHash));
             OnPropertyChanged();
-            CheckCanAuthenticate();
+            UpdateCanAuthenticate();
         }
+    }
+
+    private void ClearRefereceneFileHash()
+    {
+        _referenceChecksumEntry = ChecksumEntry.Empty;
+        OnPropertyChanged(nameof(ReferenceFileHash));
+        UpdateCanAuthenticate();
     }
 
     private string _statusMessage;
@@ -135,6 +159,17 @@ public class MainViewModel : INotifyPropertyChanged, INotifyDataErrorInfo
         }
     }
 
+    private bool _isBusy;
+    public bool IsBusy
+    {
+        get => _isBusy;
+        set
+        {
+            _isBusy = value;
+            OnPropertyChanged();
+        }
+    }
+
     private readonly Dictionary<string, List<string>> _errors = new Dictionary<string, List<string>>();
     public bool HasErrors => _errors.Count > 0;
 
@@ -143,43 +178,124 @@ public class MainViewModel : INotifyPropertyChanged, INotifyDataErrorInfo
 
     public MainViewModel()
     {
+        _fileAuthenticator = new FileAuthenticator();
         HashAlgorithm = HashAlgorithmName.SHA256;
-        StatusId = StatusId.AwaitInput;
-        StatusMessage = StatusMessages.AwaitInput;
-        FilePath = string.Empty;
-        ReferenceFileHash = string.Empty;
-        ComputedFileChecksumEntry = ChecksumEntry.Empty;
+        _statusId = StatusId.AwaitInput;
+        _statusMessage = StatusMessages.AwaitInput;
+        _filePath = string.Empty;
+        _referenceChecksumEntry = ChecksumEntry.Empty;
+        _computedFileChecksumEntry = ChecksumEntry.Empty;
     }
 
     public async ValueTask ComputeFileHashAsync()
     {
+        if (string.IsNullOrWhiteSpace(FilePath))
+        {
+            return;
+        }
+
+        SetIsBusy(StatusId.Computing);
+
         if (HasPropertyErrors(nameof(FilePath)))
         {
             throw new InvalidOperationException("File path is not valid.");
         }
 
-        if (string.IsNullOrWhiteSpace(FilePath))
-        {
-            throw new InvalidOperationException("File path is not set.");
-        }
+        string? resultMessage = null;
+        StatusId resultStatusId = StatusId.Undefined;
 
-        ComputedFileChecksumEntry = await _fileAuthenticator.ComputeFileHashAsync(FilePath, HashAlgorithm);
-        CheckCanAuthenticate();
+        try
+        {
+            ComputedFileChecksumEntry = await _fileAuthenticator.ComputeFileHashAsync(FilePath, HashAlgorithm);
+        }
+        catch (Exception ex) when (
+            ex is IOException 
+            || ex is UnauthorizedAccessException 
+            || ex is NotSupportedException 
+            || ex is ArgumentException 
+            || ex is ArgumentNullException 
+            || ex is CryptographicException 
+            || ex is PlatformNotSupportedException
+            || ex is OperationCanceledException)
+        {
+            resultStatusId = StatusId.Error;
+            resultMessage = $"Error computing file hash: {ex.Message}";
+        }
+        finally
+        {
+            resultStatusId = resultStatusId is StatusId.Undefined
+                ? ComputedFileChecksumEntry.IsValid 
+                    ? StatusId.Computed 
+                    : StatusId.Error
+                : resultStatusId;
+            ClearIsBusy(resultStatusId, resultMessage);
+            if (CanAuthenticate)
+            {
+                AuthenticateFile();
+            }
+        }
     }
 
-    public async Task AuthenticateFile()
+    public void AuthenticateFile()
     {
         if (!CanAuthenticate)
         {
             return;
         }
+        
+        bool isAuthentic = false;
+        StatusId resultStatusId = StatusId.Undefined;
 
-        bool isAuthentic = _fileAuthenticator.IsAuthentic(ComputedFileChecksumEntry, _referenceChecksumEntry);
-        StatusId = isAuthentic ? StatusId.Passed : StatusId.Failed;
-        StatusMessage = isAuthentic ? StatusMessages.FileIsAuthentic : StatusMessages.FileIsNotAuthentic;
+        try
+        {
+            SetIsBusy(StatusId.Authenticating);
+
+            isAuthentic = _fileAuthenticator.IsAuthentic(ComputedFileChecksumEntry, _referenceChecksumEntry);
+            resultStatusId = isAuthentic
+                ? StatusId.AuthenticationPassed
+                : StatusId.AuthenticationFailed;
+        }
+        finally
+        {
+            ClearIsBusy(resultStatusId);
+            if (isAuthentic)
+            {
+                ClearRefereceneFileHash();
+            }
+        }
     }
 
-    private void CheckCanAuthenticate()
+    private void SetIsBusy(StatusId statusId, string? message = null)
+    {
+        IsBusy = true;
+        StatusId = statusId;
+        StatusMessage = string.IsNullOrWhiteSpace(message)
+            ? GetStatusMessageFromStausId(statusId)
+            : message;
+    }
+
+    private void ClearIsBusy(StatusId statusId, string? message = null)
+    {
+        IsBusy = false;
+        StatusId = statusId;
+        StatusMessage = string.IsNullOrWhiteSpace(message) 
+            ? GetStatusMessageFromStausId(statusId)
+            : message;
+    }
+
+    private static string GetStatusMessageFromStausId(StatusId statusId) => statusId switch
+    {
+        StatusId.Computing => StatusMessages.ComputingHash,
+        StatusId.Authenticating => StatusMessages.Authenticating,
+        StatusId.AwaitInput => StatusMessages.AwaitInput,
+        StatusId.AuthenticationPassed => StatusMessages.FileIsAuthentic,
+        StatusId.AuthenticationFailed => StatusMessages.FileIsNotAuthentic,
+        StatusId.Error => StatusMessages.ErrorOccurred,
+        StatusId.Computed => StatusMessages.ComputedHash,
+        _ => throw new NotSupportedException()
+    };
+
+    private void UpdateCanAuthenticate()
     {
         CanAuthenticate = !HasErrors 
             && _referenceChecksumEntry.IsValid
@@ -223,9 +339,4 @@ public class MainViewModel : INotifyPropertyChanged, INotifyDataErrorInfo
     public IEnumerable GetErrors(string? propertyName) => propertyName is null 
         ? _errors.Values.SelectMany(x => x) ?? Enumerable.Empty<string>()
         : _errors.GetValueOrDefault(propertyName) ?? Enumerable.Empty<string>();
-}
-
-public readonly record struct ValidationResult(bool IsValid, IImmutableList<string>? ErrorMessages = null)
-{
-    public static ValidationResult ValidResult => new ValidationResult(true);
 }

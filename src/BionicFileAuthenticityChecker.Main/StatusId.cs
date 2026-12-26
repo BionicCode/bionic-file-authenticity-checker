@@ -4,7 +4,10 @@ public enum StatusId
 {
     Undefined = 0,
     AwaitInput,
-    Passed,
-    Failed,
-    Error
+    AuthenticationPassed,
+    AuthenticationFailed,
+    Error,
+    Computing,
+    Computed,
+    Authenticating
 }

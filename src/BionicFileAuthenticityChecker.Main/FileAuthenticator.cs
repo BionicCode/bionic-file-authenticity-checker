@@ -35,7 +35,7 @@ public class FileAuthenticator
 
         if (!referenceChecksumEntry.IsValid)
         {
-            string  message =referenceChecksumEntry.HasFileName 
+            string  message = referenceChecksumEntry.HasFileName 
                 ? $"Invalid reference checksum of file '{referenceChecksumEntry.FileName}'." 
                 : "Invalid reference checksum.";
             throw new ArgumentException(message, referenceChecksumEntryParam);
@@ -64,8 +64,7 @@ public class FileAuthenticator
             Mode = FileMode.Open,
             Access = FileAccess.Read,
             Share = FileShare.Read,
-            Options = FileOptions.Asynchronous
-                    | FileOptions.SequentialScan
+            Options = FileOptions.Asynchronous | FileOptions.SequentialScan
         });
 
         byte[] hash = await CryptographicOperations.HashDataAsync(

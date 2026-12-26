@@ -1,3 +1,6 @@
 <Solution>
   <Project Path="src/BionicFileAuthenticityChecker.Main/BionicFileAuthenticityChecker.Main.csproj" Id="dba0a1d8-a949-4240-9bc3-79b99ca182a9" />
+  <Project Path="src/BuildingBlocks/BionicCode.Utilities.Net.Wpf/BionicCode.Utilities.Net.Wpf.csproj" />
+  <Project Path="src/BuildingBlocks/BionicCode.Utilities.Net/BionicCode.Utilities.Net.Common.csproj" />
+  <Project Path="src/BuildingBlocks/BionicFileAuthenticityChecker.Shared/BionicFileAuthenticityChecker.Shared.csproj" />
 </Solution>

@@ -1,11 +1,13 @@
 ﻿namespace BionicFileAuthenticityChecker.Main;
 
+using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
+using System.Reflection;
 using System.Security.Policy;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -37,7 +39,21 @@ public partial class MainWindow : Window
         _ = CommandBindings.Add(startAuthenticationCommandBinding);
 
         _mainViewModel = new MainViewModel();
+        _mainViewModel.PropertyChanged += OnViewModelPropertyChanged;
         DataContext = _mainViewModel;
+    }
+
+    private async void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(MainViewModel.FilePath):
+            case nameof(MainViewModel.HashAlgorithm):
+                await _mainViewModel.ComputeFileHashAsync();
+                break;
+            default:
+                break;
+        }
     }
 
     private void CanStartAuthentication(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = _mainViewModel.CanAuthenticate;
@@ -72,3 +88,4 @@ public partial class MainWindow : Window
         }
     }
 }
+

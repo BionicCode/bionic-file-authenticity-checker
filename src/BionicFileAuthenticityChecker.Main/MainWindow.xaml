@@ -5,9 +5,27 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:BionicFileAuthenticityChecker.Main"
         mc:Ignorable="d"
-        Title="MainWindow" MinHeight="550" Width="800">
+        Title="Bionic File Authentication Checker"
+        Height="750"
+        Width="800">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/BionicFileAuthenticityChecker.Main;component/Resources/Constants.xaml" />
+                <ResourceDictionary Source="/BionicFileAuthenticityChecker.Main;component/Resources/Styles/ScrollBarStyle.xaml" />
+                <!--<ResourceDictionary Source="/BionicFileAuthenticityChecker.Main;component/Resources/ControlResources.xaml" />-->
+                <!--<ResourceDictionary Source="/BionicFileAuthenticityChecker.Main;component/Themes/Generic.xaml" />-->
+            </ResourceDictionary.MergedDictionaries>
+            
+            <local:HashAlgorithmNameToDisplayNameConverter x:Key="HashAlgorithmNameToDisplayNameConverter" />
+            <local:ChecksumEntryToHashConverter x:Key="ChecksumEntryToHashConverter" />
+        </ResourceDictionary>
+    </Window.Resources>
+        
     <Grid Margin="20">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -29,82 +47,119 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <TextBlock Grid.Row="0" 
-                       Grid.Column="0" 
+            <TextBlock Grid.Row="0"
+                       Grid.Column="0"
                        Grid.ColumnSpan="4"
-                       Text="Status:" />
-            <ContentControl Grid.Row="1" 
+                       Text="Status:"
+                       Margin="0,0,0,5" />
+            <ContentControl Grid.Row="1"
                             Grid.Column="0"
                             Margin="10,0"
                             Style="{StaticResource StatusIconStyle}"
                             VerticalAlignment="Center" />
-            <TextBlock Grid.Row="1" 
-                       Grid.Column="1" 
-                       Text="{Binding StatusMessage}" 
+            <TextBlock Grid.Row="1"
+                       Grid.Column="1"
+                       Text="{Binding StatusMessage}"
+                       FontSize="24"
+                       TextWrapping="Wrap"
                        VerticalAlignment="Center" />
         </Grid>
-        
-        <Separator Grid.Row="1"
-                   Margin="-10,10" />
-        
+
+        <Grid Grid.Row="1"
+              Margin="-10,10">
+            <Separator />
+            <ProgressBar IsIndeterminate="{Binding IsBusy}"
+                         Height="3"
+                         Background="Transparent"
+                         BorderBrush="Transparent"
+                         Foreground="{DynamicResource {x:Static SystemColors.AccentColorBrushKey}}" />
+        </Grid>
+
         <TextBlock Grid.Row="2"
-                   Text="Selected File:"
-                   Margin="0,10,10,0"
+                   Text="Select Algorithm:"
+                   Margin="0,10,10,5"
+                   FontSize="12" />
+
+        <ComboBox Grid.Row="3"
+                  ToolTip="Select a hash algorithm"
+                  ItemsSource="{Binding HashAlgorithmNames}"
+                  SelectedItem="{Binding HashAlgorithm, Converter={StaticResource HashAlgorithmNameToDisplayNameConverter}}"
+                  Margin="10,0"
+                  HorizontalAlignment="Left"
+                  Width="200" />
+
+        <TextBlock Grid.Row="4"
+                   Text="File Selector:"
+                   Margin="0,10,10,5"
                    FontSize="12" />
 
         <!-- Drop Area -->
-        <Border Grid.Row="3"
+        <Border Grid.Row="5"
                 Margin="10,0,10,0"
+                CornerRadius="{StaticResource CornerRadius}"
                 BorderBrush="Gray"
-                BorderThickness="1">
-            <StackPanel VerticalAlignment="Center">
+                BorderThickness="1"
+                ToolTip="Drop a file here to compute its hash and authenticate it.">
+            <StackPanel VerticalAlignment="Center"
+                        IsHitTestVisible="False">
                 <TextBlock FontFamily="Segoe Fluent Icons"
                            Text="&#xe8e5;"
                            FontSize="64"
                            Foreground="LightGray"
-                           HorizontalAlignment="Center"/>
-                <TextBlock Text="Drop File To Authenticate"
-                         Foreground="LightGray"
+                           HorizontalAlignment="Center" />
+                <TextBlock Text="Drop file to compute hash and authenticate ..."
+                           Foreground="LightGray"
                            FontStyle="Italic"
                            FontWeight="Bold"
-                         HorizontalAlignment="Center" />
+                           HorizontalAlignment="Center" />
             </StackPanel>
         </Border>
 
         <!-- File Selection and view -->
-        <Grid Grid.Row="4"
+        <Grid Grid.Row="6"
               Margin="10,5,10,10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0">
-                <Button Command="{x:Static local:MainWindow.OpenFilePickerDialogCommand}"
-                        Height="32"
-                        HorizontalContentAlignment="Center"
-                        VerticalContentAlignment="Center">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <local:WatermarkTextBox Grid.Row="0"
+                                    Margin="0"
+                                    Text="{Binding FilePath}"
+                                    ToolTip="Select or paste a file path or drop a file ..."
+                                    Watermark="Select or paste a file path or drop a file ..." />
+            <StackPanel Grid.Row="1"
+                        Orientation="Horizontal"
+                        Margin="0,5">
+                <StackPanel>
+                    <Button Command="{x:Static local:MainWindow.OpenFilePickerDialogCommand}"
+                            ToolTip="Open File Picker">
+                        <Viewbox>
+                            <TextBlock FontFamily="Segoe Fluent Icons"
+                                       Text="&#xec50;"
+                                       FontSize="12" />
+                        </Viewbox>
+                    </Button>
+                    <!--<TextBlock Text="Select File"
+                               FontSize="12"
+                               HorizontalAlignment="Center" />-->
+                </StackPanel>
+                <Button ToolTip="Paste Reference Hash"
+                        Command="{x:Static ApplicationCommands.Paste}"
+                        Margin="5,0">
                     <Viewbox>
                         <TextBlock FontFamily="Segoe Fluent Icons"
-                                   Text="&#xec50;"
+                                   Text="&#xe77f;"
                                    FontSize="12" />
                     </Viewbox>
                 </Button>
-                <TextBlock Text="Select File"
-                           FontSize="12"
-                           HorizontalAlignment="Center" />
             </StackPanel>
-            <TextBox Grid.Column="1"
-                     Height="Auto"
-                     Margin="10,0,0,0"
-                     VerticalAlignment="Stretch"
-                     Text="{Binding FilePath}" />
         </Grid>
 
-        <Separator Grid.Row="5"
+        <Separator Grid.Row="7"
                    Margin="-10,10" />
 
         <!-- Computed Hash Output -->
-        <Grid Grid.Row="6">
+        <Grid Grid.Row="8">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -112,42 +167,69 @@
             </Grid.RowDefinitions>
             <TextBlock Grid.Row="0"
                        Text="Computed File Hash:"
+                       Margin="0,0,0,5"
                        FontSize="12" />
-            <TextBox Grid.Row="1"
-                     Height="32"
-                     Margin="10,0"
-                     Text="{Binding ComputedFileChecksumEntry.Hash}" />
-            <Button Grid.Row="2"
-                    Command="{x:Static local:MainWindow.OpenFilePickerDialogCommand}"
-                    Height="32"
-                    Width="64"
-                    HorizontalContentAlignment="Center"
-                    VerticalContentAlignment="Center"
-                    HorizontalAlignment="Right">
-                <Viewbox>
-                    <TextBlock FontFamily="Segoe Fluent Icons"
-                               Text="&#xe8c8;"
-                               FontSize="12" />
-                </Viewbox>
-            </Button>
+            <local:WatermarkTextBox Grid.Row="1"
+                                    ToolTip="Computed File Hash"
+                                    IsReadOnly="True"
+                                    TextWrapping="NoWrap"
+                                    VerticalContentAlignment="Center"
+                                    Text="{Binding ComputedFileChecksumEntry, Converter={StaticResource ChecksumEntryToHashConverter}, Mode=OneWay}"
+                                    Watermark="Automatically Computed File Hash ..." />
+            <StackPanel Grid.Row="2"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Right"
+                        Margin="10,5">
+                <Button Grid.Row="2"
+                        ToolTip="Copy to Clipboard"
+                        Command="{x:Static ApplicationCommands.Copy}"
+                        Margin="5,0">
+                    <Viewbox>
+                        <TextBlock FontFamily="Segoe Fluent Icons"
+                                   Text="&#xe8c8;"
+                                   FontSize="12" />
+                    </Viewbox>
+                </Button>
+                <Button Grid.Row="2"
+                        ToolTip="Export to File"
+                        Command="{x:Static ApplicationCommands.SaveAs}">
+                    <Viewbox>
+                        <TextBlock FontFamily="Segoe Fluent Icons"
+                                   Text="&#xe792;"
+                                   FontSize="12" />
+                    </Viewbox>
+                </Button>
+            </StackPanel>
         </Grid>
 
-        <Separator Grid.Row="7"
+        <Separator Grid.Row="9"
                    Margin="-10,10" />
 
         <!-- Reference Hash Input -->
-        <Grid Grid.Row="8">
+        <Grid Grid.Row="10">
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <TextBlock Grid.Row="0"
-                       Text="Paste Reference SHA-256 Hash:"
-                       FontSize="12" />
-            <TextBox Grid.Row="1"
-                     Height="32"
-                     Margin="10,0"
-                     Text="{Binding ReferenceFileHash}" />
+                       Text="Reference File Hash:"
+                       FontSize="12"
+                       Margin="0,0,0,5" />
+            <local:WatermarkTextBox Grid.Row="1"
+                                    ToolTip="Reference file hash to authenticate against. Pasting starts the authentication process."
+                                    Text="{Binding ReferenceFileHash}"
+                                    Watermark="Paste reference hash here to start authentication ..." />
+            <Button Grid.Row="2"
+                    ToolTip="Paste Reference Hash"
+                    Command="{x:Static ApplicationCommands.Paste}"
+                    Margin="10,5">
+                <Viewbox>
+                    <TextBlock FontFamily="Segoe Fluent Icons"
+                               Text="&#xe77f;"
+                               FontSize="12" />
+                </Viewbox>
+            </Button>
         </Grid>
     </Grid>
 </Window>
